@@ -171,6 +171,17 @@ function isBot(req: Request) {
 
 // ---------- /api/lrr/submit ----------
 
+// Share concurrent sends in one worker. Brevo's idempotency header covers
+// separate workers that saw the same previous delivery. Never include an
+// email address in the header or persist an identifier in the metrics store.
+const pending = new Map<string, ReturnType<typeof brevo>>();
+async function deliveryKey(apiKey: string, template: number, email: string, previous: number) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(apiKey), {name:"HMAC", hash:"SHA-256"}, false, ["sign"]);
+  const bytes = await crypto.subtle.sign("HMAC", key, enc.encode(JSON.stringify(["lrr", template, email, previous])));
+  return Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2,"0")).join("");
+}
+
 export async function handleSubmit(req: Request, deps: Deps): Promise<Response> {
   if (req.method !== "POST") return json(405, { ok: false, error: "method_not_allowed" }, { Allow: "POST" });
 
@@ -309,31 +320,43 @@ export async function handleSubmit(req: Request, deps: Deps): Promise<Response> 
   if (lastDeliveredAt && now.getTime() - lastDeliveredAt < RESEND_WINDOW_MS) {
     emailStatus = "recently_sent";
   } else {
-    const send = await brevo(deps, apiKey, "/smtp/email", {
+    const idempotencyKey = await deliveryKey(apiKey, templateId, email, lastDeliveredAt);
+    const inflight = pending.get(idempotencyKey);
+    const request = inflight ?? brevo(deps, apiKey, "/smtp/email", {
       method: "POST",
       body: {
         templateId,
         to: [{ email, name: firstName }],
         params: { FIRSTNAME: firstName },
-        tags: ["ACT-800-LRR-Workbook", "lrr-delivery"],
+        headers: { idempotencyKey },
+        tags: deps.allowRecipient ? ["ACT-800-QA-LRR"] : ["ACT-800-LRR-Workbook", "lrr-delivery"],
       },
     }, 0); // Do not retry an ambiguous send response: delivery may already have happened.
-    if (send.status === 201 || send.status === 202 || send.status === 200) {
+    if (!inflight) pending.set(idempotencyKey, request);
+    const send = await request.finally(() => {
+      if (!inflight) pending.delete(idempotencyKey);
+    });
+    if (send.status === 400 && send.body?.code === "duplicate_parameter" &&
+        /idempoten/i.test(String(send.body?.message))) {
+      emailStatus = "recently_sent";
+    } else if (send.status === 201 || send.status === 202 || send.status === 200) {
       emailStatus = "sent";
     } else {
       emailStatus = "failed";
       deps.log("delivery_send_failed", send.status);
     }
-    const statusUpdate = await brevo(deps, apiKey, `/contacts/${encodeURIComponent(email)}`, {
-      method: "PUT",
-      body: {
-        attributes:
-          emailStatus === "sent"
-            ? { LRR_DELIVERED_AT: now.toISOString(), LRR_DELIVERY_STATUS: "sent" }
-            : { LRR_DELIVERY_STATUS: "failed" },
-      },
-    });
-    if (statusUpdate.status !== 204) deps.log("delivery_status_update_failed", statusUpdate.status);
+    if (!inflight && emailStatus !== "recently_sent") {
+      const statusUpdate = await brevo(deps, apiKey, `/contacts/${encodeURIComponent(email)}`, {
+        method: "PUT",
+        body: {
+          attributes:
+            emailStatus === "sent"
+              ? { LRR_DELIVERED_AT: now.toISOString(), LRR_DELIVERY_STATUS: "sent" }
+              : { LRR_DELIVERY_STATUS: "failed" },
+        },
+      });
+      if (statusUpdate.status !== 204) deps.log("delivery_status_update_failed", statusUpdate.status);
+    }
   }
 
   // 4. Anonymous funnel counter.
@@ -455,7 +478,7 @@ export async function handleStats(req: Request, deps: Deps): Promise<Response> {
     by_day: Object.entries(tally(rows.filter((r) => r.type === "visit" || r.type === "submit"), (r) => `${r.date}|${r.type}`))
       .map(([k, n]) => ({ date: k.split("|")[0], type: k.split("|")[1], count: n }))
       .sort((a, b) => (a.date < b.date ? -1 : 1)),
-    notes: "Email opens and clicks come from Brevo (Transactional → Statistics, tag ACT-800-LRR-Workbook). Contact-level data lives in Brevo list #33.",
+    notes: deps.allowRecipient ? "QA only. Separate deploy store and ACT-800-QA-LRR tag." : "Email opens and clicks come from Brevo (Transactional → Statistics, tag ACT-800-LRR-Workbook). Contact-level data lives in Brevo list #33.",
   };
   return json(200, report);
 }
