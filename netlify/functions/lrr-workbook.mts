@@ -179,7 +179,12 @@ async function deliveryKey(apiKey: string, template: number, email: string, prev
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey("raw", enc.encode(apiKey), {name:"HMAC", hash:"SHA-256"}, false, ["sign"]);
   const bytes = await crypto.subtle.sign("HMAC", key, enc.encode(JSON.stringify(["lrr", template, email, previous])));
-  return Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2,"0")).join("");
+  // Encode the pseudorandom digest in the UUID format Brevo requires.
+  const id = new Uint8Array(bytes, 0, 16);
+  id[6] = (id[6] & 15) | 64;
+  id[8] = (id[8] & 63) | 128;
+  const hex = Array.from(id, n => n.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0,8), hex.slice(8,12), hex.slice(12,16), hex.slice(16,20), hex.slice(20)].join("-");
 }
 
 export async function handleSubmit(req: Request, deps: Deps): Promise<Response> {
@@ -343,7 +348,9 @@ export async function handleSubmit(req: Request, deps: Deps): Promise<Response> 
       emailStatus = "sent";
     } else {
       emailStatus = "failed";
-      deps.log("delivery_send_failed", send.status);
+      const reason = String(send.body?.message || "").toLowerCase();
+      const field = ["idempoten", "sender", "template", "recipient", "permission", "validat", "account", "tag", "ip address"].find(k => reason.includes(k));
+      deps.log("delivery_send_failed", send.status, field || "other");
     }
     if (!inflight && emailStatus !== "recently_sent") {
       const statusUpdate = await brevo(deps, apiKey, `/contacts/${encodeURIComponent(email)}`, {
