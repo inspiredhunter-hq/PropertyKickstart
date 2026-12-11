@@ -4,13 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Free Landlord Register Readiness Workbook | Property Kickstart</title>
-  <meta name="description" content="Get your free Property Kickstart Landlord Register Readiness Workbook. Organise your landlord details, properties, licensing and safety evidence before England's rental property register opens.">
+  <meta name="description" content="Get your free Property Kickstart Landlord Register Readiness Workbook. Organise your landlord details, properties, licensing and safety evidence for England’s rental property register.">
   <!-- ACT-800 launch hold: remove the robots meta below when the public CTAs switch to this page. -->
   <meta name="robots" content="noindex, nofollow">
   <link rel="canonical" href="https://hub.propertykickstart.co.uk/landlord-register-workbook/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Free Landlord Register Readiness Workbook">
-  <meta property="og:description" content="Organise your property, tenancy and compliance information before England's rental property register opens.">
+  <meta property="og:description" content="Organise your property, tenancy and compliance information for England’s rental property register.">
   <meta property="og:url" content="https://hub.propertykickstart.co.uk/landlord-register-workbook/">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -92,9 +92,9 @@
       <div class="rule" aria-hidden="true"></div>
       <p class="eyebrow">Property Kickstart</p>
       <h1 id="page-title">Landlord Register <span class="accent">Readiness Workbook</span></h1>
-      <p class="lead">A free workbook to get your property, tenancy and compliance information organised before England&rsquo;s new rental property register opens.</p>
+      <p class="lead">A free workbook to get your property, tenancy and compliance information organised for England’s rental property register.</p>
 
-      <p class="draft"><strong>Regulations still being finalised.</strong> The Private Rented Sector Database Regulations 2026 are in draft (status checked 11 September 2026). This is a preparation tool, not legal advice. Re-check the final rules before you register.</p>
+      <p class="draft"><strong>Check your regional registration window.</strong> The <a href="https://www.legislation.gov.uk/uksi/2026/1246/body/made/data.html">Private Rented Sector Database Regulations 2026</a> have been made. This workbook is a preparation tool, not legal advice. Check <a href="https://www.gov.uk/guidance/register-your-rental-property-service-guidance-for-landlords">current GOV.UK guidance</a> before you register.</p>
     </section>
 
     <section class="details" aria-label="About the workbook">
@@ -197,7 +197,7 @@
 <script>
 (function () {
   var KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content"];
-  function store(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} }
+  function store(k, v) { try { sessionStorage.setItem(k, v); return true; } catch (e) { return false; } }
   function read(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
 
   // Attribution: URL parameters win; otherwise keep what this session arrived with.
@@ -208,8 +208,9 @@
   var hasUtm = KEYS.some(function (k) { return params.get(k); });
   KEYS.forEach(function (k) { attr[k] = hasUtm ? (params.get(k) || "") : (saved[k] || ""); });
   attr.content_id = params.get("content") || params.get("content_id") || saved.content_id || "";
-  attr.landing_url = hasUtm || !saved.landing_url ? location.href.slice(0, 500) : saved.landing_url;
-  attr.referrer = saved.referrer || (document.referrer || "").slice(0, 500);
+  attr.landing_url = location.origin + location.pathname;
+  try { attr.referrer = document.referrer ? new URL(document.referrer).origin : ""; }
+  catch (e) { attr.referrer = ""; }
   store("lrr_attr", JSON.stringify(attr));
   Object.keys(attr).forEach(function (k) { var el = document.getElementById(k); if (el) el.value = attr[k]; });
 
@@ -242,6 +243,7 @@
   }
 
   form.addEventListener("submit", function (ev) {
+    if (!store("lrr_storage_check", "1")) return; // Native form: server renders the copy link directly.
     ev.preventDefault();
     clearErrors();
     var firstName = form.firstName.value.trim();
