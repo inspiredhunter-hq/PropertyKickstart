@@ -331,7 +331,8 @@ export async function handleSubmit(req: Request, deps: Deps): Promise<Response> 
       method: "POST",
       body: {
         templateId,
-        to: [{ email, name: firstName }],
+        // Marketing opt-in never authorises email open or link tracking.
+        to: [{ email, name: firstName, contactPixelTrackingConsent: false }],
         params: { FIRSTNAME: firstName },
         headers: { idempotencyKey },
         tags: deps.allowRecipient ? ["ACT-800-QA-LRR"] : ["ACT-800-LRR-Workbook", "lrr-delivery"],
@@ -485,9 +486,30 @@ export async function handleStats(req: Request, deps: Deps): Promise<Response> {
     by_day: Object.entries(tally(rows.filter((r) => r.type === "visit" || r.type === "submit"), (r) => `${r.date}|${r.type}`))
       .map(([k, n]) => ({ date: k.split("|")[0], type: k.split("|")[1], count: n }))
       .sort((a, b) => (a.date < b.date ? -1 : 1)),
-    notes: deps.allowRecipient ? "QA only. Separate deploy store and ACT-800-QA-LRR tag." : "Email opens and clicks come from Brevo (Transactional → Statistics, tag ACT-800-LRR-Workbook). Contact-level data lives in Brevo list #33.",
+    notes: deps.allowRecipient ? "QA only. Separate deploy store and ACT-800-QA-LRR tag." : "Workbook delivery requests no open or click tracking. Contact-level data lives in Brevo list #33.",
   };
   return json(200, report);
+}
+
+// Preview-only checks exercise the deployed pages. No test credentials in HTML or URLs.
+function previewChecks() {
+  return new Response(`<!doctype html><html lang="en-GB"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Workbook preview checks</title>
+<style>body{font:16px system-ui;color:#10243c;margin:24px}iframe{width:390px;height:844px;border:1px solid #bbb}section{display:flex;flex-wrap:wrap;gap:24px}button,input{padding:8px}pre{white-space:pre-wrap}</style>
+<h1>Workbook preview checks</h1>
+<form id="report"><label>Preview statistics token <input autocomplete="off" type="password" required></label>
+<button>Check preview totals</button></form><pre role="status"></pre>
+<section><div><h2>Phone width</h2><iframe title="Phone width" src="/landlord-register-rollout-planner/"></iframe></div>
+<div><h2>Scripts disabled</h2><iframe title="Scripts disabled" sandbox="allow-forms allow-same-origin" src="/landlord-register-rollout-planner/"></iframe></div></section>
+<script>document.querySelector('form').onsubmit=async function(e){
+ e.preventDefault();
+ const field=this.querySelector('input'),headers={'x-stats-token':field.value};
+ field.value='';
+ const result=await fetch('/api/lrr/stats',{headers,cache:'no-store',redirect:'error'});
+ const data=await result.json();
+ document.querySelector('pre').textContent=JSON.stringify(data.totals||data.error,null,2);
+}</script></html>`,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; frame-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'"}});
 }
 
 // ---------- entry point ----------
@@ -510,6 +532,7 @@ export default async (req: Request, context: any) => {
   };
   const path = new URL(req.url).pathname.replace(/\/+$/, "");
   try {
+    if (path === "/api/lrr/preview-checks" && context?.deploy?.context === "deploy-preview") return previewChecks();
     if (path.endsWith("/submit")) return await handleSubmit(req, deps);
     if (path.endsWith("/event")) return await handleEvent(req, deps);
     if (path.endsWith("/stats")) return await handleStats(req, deps);
@@ -521,5 +544,5 @@ export default async (req: Request, context: any) => {
 };
 
 export const config = {
-  path: ["/api/lrr/submit", "/api/lrr/event", "/api/lrr/stats"],
+  path: ["/api/lrr/submit", "/api/lrr/event", "/api/lrr/stats", "/api/lrr/preview-checks"],
 };
