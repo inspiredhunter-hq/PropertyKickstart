@@ -50,7 +50,7 @@
     <p class="email" id="email-sent" hidden>We&rsquo;ve also emailed you the link, so you can come back to it later.</p>
     <p class="email" id="email-recent" hidden>We sent you the link a few minutes ago, so check your inbox for that email.</p>
     <p class="email" id="email-failed" hidden>We couldn&rsquo;t send the email just now, so please make your copy using the button above.</p>
-    <p class="note"><strong>Preparation only.</strong> The regulations are still subject to finalisation. Use this workbook to prepare early and re-check the final rules before submitting any registration.</p>
+    <p class="note"><strong>Preparation only.</strong> Use the workbook to prepare. Check <a href="https://www.gov.uk/guidance/register-your-rental-property-service-guidance-for-landlords">current GOV.UK guidance</a> before you register.</p>
     <div class="tips">
       <strong>Tips</strong>
       <ul>
@@ -58,14 +58,6 @@
         <li>The email comes from hanna@propertykickstart.co.uk. If you can&rsquo;t see it, check your spam or promotions folder.</li>
       </ul>
     </div>
-  </section>
-
-  <!-- Shown when JavaScript is off (the email is the delivery route) -->
-  <section class="card" id="nojs" hidden aria-labelledby="nojs-title">
-    <div class="rule" aria-hidden="true"></div>
-    <h1 id="nojs-title">Thanks, check your inbox</h1>
-    <p>We&rsquo;ve emailed you a link to create your own copy of the Landlord Register Readiness Workbook. It comes from hanna@propertykickstart.co.uk.</p>
-    <p class="note"><strong>Preparation only.</strong> The regulations are still subject to finalisation. Use this workbook to prepare early and re-check the final rules before submitting any registration.</p>
   </section>
 
   <!-- Shown when someone lands here without requesting the workbook -->
@@ -76,12 +68,7 @@
     <a class="btn" id="back-btn" href="/landlord-register-workbook/">Get the free workbook</a>
   </section>
 
-  <noscript>
-    <section class="card">
-      <h1>Thanks, check your inbox</h1>
-      <p>We&rsquo;ve emailed you a link to create your own copy of the Landlord Register Readiness Workbook. It comes from hanna@propertykickstart.co.uk.</p>
-    </section>
-  </noscript>
+  <noscript><section class="card"><h1>Get your free workbook</h1><p><a href="/landlord-register-workbook/">Request the workbook</a> to get your copy link.</p></section></noscript>
 </main>
 
 <footer>
@@ -118,8 +105,6 @@
     document.getElementById(status).hidden = false;
     document.getElementById("ready-title").focus();
     if (!read("lrr_ready_sent")) { try { sessionStorage.setItem("lrr_ready_sent", "1"); } catch (e) {} sendEvent("ready_view"); }
-  } else if (params.get("nojs") === "1") {
-    document.getElementById("nojs").hidden = false;
   } else {
     document.getElementById("missing").hidden = false;
   }
