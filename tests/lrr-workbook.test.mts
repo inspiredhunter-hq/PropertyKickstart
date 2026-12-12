@@ -3,6 +3,9 @@ import { test } from "node:test";
 import {
   SUBMIT_RATE_LIMIT,
   SUBMIT_RATE_WINDOW_MS,
+  EXAMPLE_PLACEHOLDER,
+  EXAMPLE_URL,
+  NEXT_STEP_TEXT,
   config,
   handleStats,
   handleSubmit,
@@ -342,4 +345,44 @@ test("stats token is accepted from the header only", async () => {
   assert.equal(fromHeader.status, 200);
   assert.equal((await fromHeader.json()).ok, true);
   assert.equal(listed, 1);
+});
+
+test("the tracked delivery email carries the copy link, next step and example link", async () => {
+  const { calls, deps } = harness();
+  const res = await handleSubmit(submitRequest(), deps);
+  assert.equal((await res.json()).emailStatus, "sent");
+  const send = calls.find((call) => call.url.includes("/smtp/email"));
+  assert.ok(send);
+  assert.equal(send.body.params.COPY_URL, COPY_URL);
+  assert.equal(send.body.params.NEXT_STEP, "Open Start Here, add one property and mark anything you still need to find.");
+  assert.equal(send.body.params.NEXT_STEP, NEXT_STEP_TEXT);
+  assert.equal(send.body.params.EXAMPLE_URL, EXAMPLE_URL);
+  assert.equal(send.body.params.FIRSTNAME, "Ada");
+});
+
+test("without the tracked-email request no email is sent but the page still has the button and next step", async () => {
+  for (const body of [{ workbookTracking: false }, { workbookTracking: false, marketingOptIn: "yes" }]) {
+    const { calls, deps } = harness();
+    const res = await handleSubmit(submitRequest(body, PRODUCTION, true), deps);
+    const html = await res.text();
+    assert.equal(res.status, 200);
+    assert.match(html, /Make a copy of the workbook/);
+    assert.ok(html.includes(COPY_URL));
+    assert.ok(html.includes(NEXT_STEP_TEXT));
+    assert.ok(html.includes(EXAMPLE_URL ? EXAMPLE_URL : EXAMPLE_PLACEHOLDER));
+    assert.match(html, /No workbook email was requested/);
+    assert.equal(calls.some((call) => call.url.includes("/smtp/email")), false);
+  }
+});
+
+test("the site never sets the once-only follow-up flag, so repeat requests cannot reset it", async () => {
+  const { calls, deps } = harness();
+  await handleSubmit(submitRequest({ marketingOptIn: true }), deps);
+  await handleSubmit(submitRequest({ marketingOptIn: true }), deps);
+  const upserts = calls.filter((call) => call.method === "POST" && call.url.endsWith("/contacts"));
+  assert.equal(upserts.length, 2);
+  for (const upsert of upserts) {
+    assert.equal("LRR_FOLLOWUP_SENT" in upsert.body.attributes, false);
+    assert.deepEqual(upsert.body.listIds, [33]);
+  }
 });

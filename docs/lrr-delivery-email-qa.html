@@ -1,0 +1,22 @@
+<!-- QA delivery template for ACT-800 (QA equivalent of Brevo template #52). PREVIEW ONLY.
+     Paste into the QA template only. Production template #52 is unchanged until Hanna approves.
+     Sender stays hanna@propertykickstart.co.uk. No Reply-To change on this email.
+     Sent only when the reader asks for the email AND accepts tracking (enforced in lrr-workbook.mts).
+     Params sent by the function: FIRSTNAME, COPY_URL, NEXT_STEP, EXAMPLE_URL (empty = TBC). -->
+<!-- Subject: Your Landlord Register Readiness Workbook -->
+<!-- Preheader: Make your own copy, then add one property. -->
+<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#2d3748;max-width:560px;margin:0 auto;padding:24px">
+  <p>Hi {{ params.FIRSTNAME | default : "there" }},</p>
+  <p>Here is your Landlord Register Readiness Workbook. Click below to make your own copy in Google Drive.</p>
+  <p style="margin:24px 0">
+    <a href="{{ params.COPY_URL | default : 'https://docs.google.com/spreadsheets/d/1KizjSRrEA5oH75xGiJuGzA5VUIEU6oWzcn_Qirb1Sto/copy' }}"
+       style="display:inline-block;background:#b84a0c;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 24px;border-radius:8px">Make a copy of the workbook</a>
+  </p>
+  <p><strong>{{ params.NEXT_STEP | default : "Open Start Here, add one property and mark anything you still need to find." }}</strong></p>
+  {% if params.EXAMPLE_URL %}
+  <p><a href="{{ params.EXAMPLE_URL }}">See a completed example</a></p>
+  {% endif %}
+  <p style="font-size:14px;color:#4a5568">You&rsquo;ll need to be signed in to a Google account to make a copy. Use the workbook to prepare, and check <a href="https://www.gov.uk/guidance/register-your-rental-property-service-guidance-for-landlords">current GOV.UK guidance</a> before you register.</p>
+  <p>Hanna<br>Property Kickstart</p>
+  <p style="font-size:12px;color:#718096">You&rsquo;re receiving this because you asked us to email you the workbook. This is a one-off delivery email, not a newsletter. <a href="https://privacy.propertykickstart.co.uk/">Privacy Notice</a></p>
+</div>
