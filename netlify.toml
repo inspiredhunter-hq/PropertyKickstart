@@ -1,6 +1,6 @@
 # Everything under docs/ stays in the repo but is not published (Paul's review, 12/12/2026).
 [build]
-  command = "rm -rf .site && mkdir .site && find . -mindepth 1 -maxdepth 1 ! -name docs ! -name .site ! -name .git ! -name node_modules -exec cp -a {} .site/ \;"
+  command = 'rm -rf .site && mkdir .site && for f in * .[!.]*; do case "$f" in docs|.site|.git|node_modules) ;; *) [ -e "$f" ] && cp -a "$f" .site/ ;; esac; done'
   publish = ".site"
 
 [[redirects]]
