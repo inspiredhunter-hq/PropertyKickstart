@@ -48,9 +48,8 @@ const COPY_URL =
 // Confirmation page and delivery email next step (approved by Hanna 12/12/2026 18:45).
 export const NEXT_STEP_TEXT = "Open Start Here, add one property and mark anything you still need to find.";
 // Approved completed example. TBC: no completed example is marked approved yet,
-// so pages show a clearly marked placeholder and the email omits the link.
+// so the pages and the delivery email leave the link out entirely while this is empty.
 export const EXAMPLE_URL = "";
-export const EXAMPLE_PLACEHOLDER = "[Completed example link TBC: awaiting approval]";
 const BRAND = "Property Kickstart";
 const LEAD_SOURCE = "Landlord Register Readiness Workbook";
 const CONSENT_VERSION = "PK-LRR-MKT-v1";
@@ -376,7 +375,7 @@ export async function handleSubmit(req: Request, deps: Deps): Promise<Response> 
         : body.emailStatus === "recently_sent"
           ? "We sent the email recently. You can also make your copy now."
           : "We’ve also sent you the link by email.";
-      return new Response(`<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Your workbook is ready | Property Kickstart</title><main><h1>Your Landlord Register Readiness Workbook is ready</h1><p><a href="${COPY_URL}">Make a copy of the workbook</a></p><p>${NEXT_STEP_TEXT}</p><p>${EXAMPLE_URL ? `<a href="${EXAMPLE_URL}">See a completed example</a>` : EXAMPLE_PLACEHOLDER}</p><p>${deliveryNote}</p><p>Sign in to Google to create your own copy.</p></main></html>`, {
+      return new Response(`<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Your workbook is ready | Property Kickstart</title><main><h1>Your Landlord Register Readiness Workbook is ready</h1><p><a href="${COPY_URL}">Make a copy of the workbook</a></p><p>${NEXT_STEP_TEXT}</p>${EXAMPLE_URL ? `<p><a href="${EXAMPLE_URL}">See a completed example</a></p>` : ""}<p>${deliveryNote}</p><p>Sign in to Google to create your own copy.</p></main></html>`, {
         status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", ...extraHeaders },
       });
     }

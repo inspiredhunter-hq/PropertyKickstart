@@ -3,7 +3,6 @@ import { test } from "node:test";
 import {
   SUBMIT_RATE_LIMIT,
   SUBMIT_RATE_WINDOW_MS,
-  EXAMPLE_PLACEHOLDER,
   EXAMPLE_URL,
   NEXT_STEP_TEXT,
   config,
@@ -369,7 +368,11 @@ test("without the tracked-email request no email is sent but the page still has 
     assert.match(html, /Make a copy of the workbook/);
     assert.ok(html.includes(COPY_URL));
     assert.ok(html.includes(NEXT_STEP_TEXT));
-    assert.ok(html.includes(EXAMPLE_URL ? EXAMPLE_URL : EXAMPLE_PLACEHOLDER));
+    if (EXAMPLE_URL) assert.ok(html.includes(EXAMPLE_URL));
+    else {
+      assert.equal(html.includes("See a completed example"), false);
+      assert.equal(html.includes("TBC"), false);
+    }
     assert.match(html, /No workbook email was requested/);
     assert.equal(calls.some((call) => call.url.includes("/smtp/email")), false);
   }
@@ -385,4 +388,17 @@ test("the site never sets the once-only follow-up flag, so repeat requests canno
     assert.equal("LRR_FOLLOWUP_SENT" in upsert.body.attributes, false);
     assert.deepEqual(upsert.body.listIds, [33]);
   }
+});
+
+test("while no completed example is approved, no page shows a placeholder", async () => {
+  const { readFileSync } = await import("node:fs");
+  const ready = readFileSync(new URL("../landlord-register-workbook/ready/index.html", import.meta.url), "utf8");
+  assert.equal(EXAMPLE_URL, "");
+  assert.equal(ready.includes("TBC"), false);
+  assert.equal(ready.includes("Completed example link"), false);
+  const { deps } = harness();
+  const html = await (await handleSubmit(submitRequest({}, PRODUCTION, true), deps)).text();
+  assert.equal(html.includes("TBC"), false);
+  assert.match(html, /Make a copy of the workbook/);
+  assert.ok(html.includes(NEXT_STEP_TEXT));
 });
