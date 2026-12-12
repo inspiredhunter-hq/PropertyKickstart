@@ -17,8 +17,8 @@
 //     optional profile answers and delivery outcome. No name, email or IP.
 //   - Marketing consent is written only when the visitor ticks the box and
 //     is never downgraded by a later submission without the box ticked.
-//   - The workbook link is only returned after Brevo accepts the contact
-//     (fails closed).
+//   - Valid requests still get the copy link during a temporary Brevo outage.
+//     Failed captures are counted separately and never queued for email.
 //
 // Environment variables (Netlify → Site configuration → Environment variables):
 //   BREVO_API_KEY_LRR   Brevo v3 API key "PK Hub LRR Workbook funnel"
@@ -127,6 +127,7 @@ async function brevo(
     try {
       const res = await deps.fetch(`${BREVO_BASE}${path}`, {
         method: init.method,
+        signal: AbortSignal.timeout(3500),
         headers: {
           "api-key": apiKey,
           "Content-Type": "application/json",
@@ -138,6 +139,7 @@ async function brevo(
       const text = await res.text();
       body = text ? safeJson(text) : null;
     } catch (err: any) {
+      if (err?.name === "TimeoutError") return { status: 408, body: null };
       status = 0;
       body = { message: String(err?.message || err) };
     }
@@ -274,6 +276,15 @@ export async function handleSubmit(req: Request, deps: Deps): Promise<Response> 
   const landingUrl = attributionUrl(data.landing_url, true);
   const referrer = attributionUrl(data.referrer, false);
 
+  // Preserve validation, preview restrictions and configuration errors.
+  async function captureFailure(status: number) {
+    await recordMetric(deps, `submit_failed/${today}/${keyPart(utm.content)}/${now.getTime()}-${rand()}`);
+    if (status === 0 || status === 408 || status === 429 || status >= 500) {
+      return respond(200, { ok: true, copyUrl: COPY_URL, emailStatus: "failed" });
+    }
+    return respond(502, { ok: false, error: "capture_failed", message: "Sorry, we couldn't process your request just now. Please try again in a moment." });
+  }
+
   // 1. Look up existing contact (duplicate / resend control).
   const existing = await brevo(deps, apiKey, `/contacts/${encodeURIComponent(email)}`, { method: "GET" });
   let isNewContact = existing.status === 404;
@@ -284,7 +295,7 @@ export async function handleSubmit(req: Request, deps: Deps): Promise<Response> 
   }
   if (existing.status !== 200 && existing.status !== 404) {
     deps.log("contact_lookup_failed", existing.status);
-    return respond(502, { ok: false, error: "capture_failed", message: "Sorry, we couldn't process your request just now. Please try again in a moment." });
+    return captureFailure(existing.status);
   }
 
   // 2. Upsert contact.
@@ -316,12 +327,7 @@ export async function handleSubmit(req: Request, deps: Deps): Promise<Response> 
   });
   if (upsert.status !== 201 && upsert.status !== 204) {
     deps.log("contact_upsert_failed", upsert.status);
-    await recordMetric(deps, `submit_failed/${today}/${keyPart(utm.content)}/${now.getTime()}-${rand()}`);
-    return respond(502, {
-      ok: false,
-      error: "capture_failed",
-      message: "Sorry, we couldn't process your request just now. Please try again in a moment.",
-    });
+    return captureFailure(upsert.status);
   }
   if (upsert.status === 201) isNewContact = true;
 
