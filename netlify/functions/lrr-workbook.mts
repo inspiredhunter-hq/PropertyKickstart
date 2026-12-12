@@ -5,7 +5,7 @@
 //
 // Routes (hub.propertykickstart.co.uk):
 //   POST /api/lrr/submit  — validate, upsert Brevo contact (list #33), send
-//                           transactional delivery email (template #52),
+//                           optional tracked delivery email (template #52),
 //                           return the Make-a-copy URL to the browser.
 //   POST /api/lrr/event   — cookie-less, anonymous funnel counters
 //                           (landing visit, delivery-page view, copy click).
@@ -211,7 +211,9 @@ export async function handleSubmit(req: Request, deps: Deps): Promise<Response> 
           status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" },
         });
       }
-      const deliveryNote = body.emailStatus === "unconfirmed"
+      const deliveryNote = body.emailStatus === "not_requested"
+        ? "No workbook email was requested. Make your copy using the link above."
+        : body.emailStatus === "unconfirmed"
         ? "We couldn’t confirm email delivery. Check your inbox or make your copy now."
         : body.emailStatus === "failed"
         ? "We couldn’t email the link. You can still make your copy now."
@@ -282,7 +284,7 @@ export async function handleSubmit(req: Request, deps: Deps): Promise<Response> 
   async function captureFailure(status: number) {
     await recordMetric(deps, `submit_failed/${today}/${keyPart(utm.content)}/${now.getTime()}-${rand()}`);
     if (status === 0 || status === 408 || status === 429 || status >= 500) {
-      return respond(200, { ok: true, copyUrl: COPY_URL, emailStatus: "failed" });
+      return respond(200, { ok: true, copyUrl: COPY_URL, emailStatus: workbookTracking ? "failed" : "not_requested" });
     }
     return respond(502, { ok: false, error: "capture_failed", message: "Sorry, we couldn't process your request just now. Please try again in a moment." });
   }
@@ -334,8 +336,11 @@ export async function handleSubmit(req: Request, deps: Deps): Promise<Response> 
   if (upsert.status === 201) isNewContact = true;
 
   // 3. Delivery email (transactional), throttled for rapid repeat submissions.
-  let emailStatus: "sent" | "recently_sent" | "failed" | "unconfirmed" = "sent";
-  if (lastDeliveredAt && now.getTime() - lastDeliveredAt < RESEND_WINDOW_MS) {
+  let emailStatus: "sent" | "recently_sent" | "failed" | "unconfirmed" | "not_requested";
+  // This request alone authorises a tracked workbook email.
+  if (!workbookTracking) {
+    emailStatus = "not_requested";
+  } else if (lastDeliveredAt && now.getTime() - lastDeliveredAt < RESEND_WINDOW_MS) {
     emailStatus = "recently_sent";
   } else {
     const idempotencyKey = await deliveryKey(apiKey, templateId, email, lastDeliveredAt);
