@@ -114,7 +114,7 @@ test("a native form from the production origin still returns the copy link", asy
   const html = await res.text();
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-type") || "", /text\/html/);
-  assert.match(html, /Make my workbook copy/);
+  assert.match(html, /Make a copy of the workbook/);
   assert.ok(calls.some((call) => call.url.includes("/smtp/email")));
 });
 

@@ -370,7 +370,7 @@ export async function handleSubmit(req: Request, deps: Deps): Promise<Response> 
         : body.emailStatus === "recently_sent"
           ? "We sent the email recently. You can also make your copy now."
           : "We’ve also sent you the link by email.";
-      return new Response(`<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Your workbook is ready | Property Kickstart</title><main><h1>Your Landlord Register Readiness Workbook is ready</h1><p><a href="${COPY_URL}">Make my workbook copy</a></p><p>${deliveryNote}</p><p>Sign in to Google to create your own copy.</p></main></html>`, {
+      return new Response(`<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Your workbook is ready | Property Kickstart</title><main><h1>Your Landlord Register Readiness Workbook is ready</h1><p><a href="${COPY_URL}">Make a copy of the workbook</a></p><p>${deliveryNote}</p><p>Sign in to Google to create your own copy.</p></main></html>`, {
         status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", ...extraHeaders },
       });
     }
