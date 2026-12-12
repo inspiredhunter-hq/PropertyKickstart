@@ -9,22 +9,34 @@
 //                           return the Make-a-copy URL to the browser.
 //   POST /api/lrr/event   — cookie-less, anonymous funnel counters
 //                           (landing visit, delivery-page view, copy click).
-//   GET  /api/lrr/stats   — aggregated funnel report (token protected).
+//   GET  /api/lrr/stats   — aggregated funnel report (x-stats-token header).
 //
 // Data rules:
 //   - Personal data (name, email, consent) lives ONLY in Brevo.
-//   - Netlify Blobs stores anonymous counters only: date, UTM values,
-//     optional profile answers and delivery outcome. No name, email or IP.
+//   - Netlify Blobs store lrr-workbook-metrics stores anonymous counters only:
+//     date, UTM values, optional profile answers and delivery outcome.
+//     No name, email or IP.
+//   - Store lrr-workbook-ratelimit stores a SHA-256 of the client IP and recent
+//     request times. It does not store the IP address, name or email.
 //   - Marketing consent is written only when the visitor ticks the box and
 //     is never downgraded by a later submission without the box ticked.
 //   - Valid requests still get the copy link during a temporary Brevo outage.
 //     Failed captures are counted separately and never queued for email.
+//   - Submit requests from a missing or untrusted Origin, or over the per-IP
+//     limit, are rejected before any Brevo call.
 //
 // Environment variables (Netlify → Site configuration → Environment variables):
-//   BREVO_API_KEY_LRR   Brevo v3 API key "PK Hub LRR Workbook funnel"
-//   LRR_STATS_TOKEN     Shared secret for /api/lrr/stats
-//   LRR_TEMPLATE_ID     Optional override for the delivery template (default 52)
-//   LRR_LIST_ID         Optional override for the Brevo list (default 33)
+//   BREVO_API_KEY_LRR     Brevo v3 API key "PK Hub LRR Workbook funnel"
+//   LRR_STATS_TOKEN       Shared secret for /api/lrr/stats. Sent in the
+//                         x-stats-token header, never in the URL.
+//   LRR_TEMPLATE_ID       Optional override for the delivery template (default 52)
+//   LRR_LIST_ID           Optional override for the Brevo list (default 33)
+//   LRR_ALLOWED_ORIGINS   Optional comma-separated extra submit origins.
+//                         Non-production deploys read LRR_QA_LRR_ALLOWED_ORIGINS
+//                         (the existing LRR_QA_ prefix). The production site and
+//                         this site's Netlify preview hosts are allowed without it.
+//   SITE_NAME, URL        Existing Netlify read-only variables. Used to recognise
+//                         this site's preview hosts and primary URL. Not prefixed.
 
 import { getStore, getDeployStore } from "@netlify/blobs";
 
@@ -41,6 +53,18 @@ const CONSENT_VERSION = "PK-LRR-MKT-v1";
 //  resources and relevant opportunities. I can unsubscribe at any time."
 const RESEND_WINDOW_MS = 10 * 60 * 1000; // repeat submissions inside 10 minutes do not re-send
 const STORE_NAME = "lrr-workbook-metrics";
+const RATE_STORE_NAME = "lrr-workbook-ratelimit";
+const PRODUCTION_ORIGIN = "https://hub.propertykickstart.co.uk";
+const DEFAULT_SITE_NAME = "wonderful-brigadeiros-3c2b29";
+// One network can request the workbook a handful of times, including typos.
+// The next request in the window is rejected before Brevo is called.
+export const SUBMIT_RATE_LIMIT = 10;
+export const SUBMIT_RATE_WINDOW_MS = 10 * 60 * 1000;
+
+type RateStore = {
+  get: (key: string) => Promise<string | null>;
+  set: (key: string, value: string) => Promise<void>;
+};
 
 const LEAD_TYPES: Record<string, string> = {
   yes: "Landlord",
@@ -58,6 +82,12 @@ type Deps = {
   sleep: (ms: number) => Promise<void>;
   log: (...args: any[]) => void;
   allowRecipient?: (email: string) => boolean;
+  // Netlify's context.ip. Never take this from a request header.
+  clientIp?: string;
+  // Netlify site.name and site.url. Preview hosts are derived from siteName.
+  siteName?: string;
+  siteUrl?: string;
+  rateStore?: () => RateStore;
 };
 
 // ---------- helpers ----------
@@ -171,6 +201,127 @@ function isBot(req: Request) {
   return !ua || /bot|crawl|spider|slurp|preview|facebookexternalhit|linkedinbot|headless|lighthouse/.test(ua);
 }
 
+function canonicalOrigin(value: string): string | null {
+  try {
+    const url = new URL(value.trim());
+    if (url.username || url.password) return null;
+    if (url.pathname !== "/" || url.search || url.hash) return null;
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+function isLocalOrigin(origin: string): boolean {
+  try {
+    const host = new URL(origin).hostname;
+    return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+  } catch {
+    return false;
+  }
+}
+
+// Deploy previews and branch deploys use <slug>--<site>.netlify.app.
+// The bare <site>.netlify.app host is the Netlify subdomain.
+function netlifyHostAllowed(hostname: string, siteName: string): boolean {
+  const site = siteName.trim().toLowerCase();
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(site)) return false;
+  const host = hostname.toLowerCase();
+  if (host === `${site}.netlify.app`) return true;
+  const suffix = `--${site}.netlify.app`;
+  if (!host.endsWith(suffix)) return false;
+  const slug = host.slice(0, -suffix.length);
+  if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(slug)) return false;
+  return `${slug}--${site}`.length <= 63;
+}
+
+export function isAllowedSubmitOrigin(originHeader: string | null, deps: Deps): boolean {
+  if (!originHeader || originHeader.trim().toLowerCase() === "null") return false;
+  const origin = canonicalOrigin(originHeader);
+  if (!origin) return false;
+  const allowed = new Set<string>();
+  const production = canonicalOrigin(PRODUCTION_ORIGIN);
+  if (production) allowed.add(production);
+  if (deps.siteUrl) {
+    const site = canonicalOrigin(deps.siteUrl);
+    if (site && (site.startsWith("https://") || isLocalOrigin(site))) allowed.add(site);
+  }
+  for (const part of (deps.env("LRR_ALLOWED_ORIGINS") || "").split(",")) {
+    const extra = canonicalOrigin(part);
+    if (extra && (extra.startsWith("https://") || isLocalOrigin(extra))) allowed.add(extra);
+  }
+  if (allowed.has(origin)) return true;
+  if (!origin.startsWith("https://")) return false;
+  try {
+    return netlifyHostAllowed(new URL(origin).hostname, deps.siteName || DEFAULT_SITE_NAME);
+  } catch {
+    return false;
+  }
+}
+
+async function submitRateKey(ip: string): Promise<string> {
+  const bytes = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`lrr-submit-v1\u0000${ip}`)
+  );
+  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// Read-modify-write on one blob. Two overlapping requests can both pass.
+async function consumeSubmitRateLimit(deps: Deps): Promise<{ ok: true } | { ok: false; status: 429 | 503; retryAfter: number }> {
+  const retryAfter = Math.ceil(SUBMIT_RATE_WINDOW_MS / 1000);
+  let store: RateStore;
+  try {
+    if (!deps.rateStore) return { ok: false, status: 503, retryAfter };
+    store = deps.rateStore();
+  } catch {
+    deps.log("rate_limit_store_failed");
+    return { ok: false, status: 503, retryAfter };
+  }
+  const now = deps.now().getTime();
+  const ip = (deps.clientIp || "").trim() || "unknown";
+  const key = await submitRateKey(ip);
+  let raw: string | null;
+  try {
+    raw = await store.get(key);
+  } catch {
+    deps.log("rate_limit_store_failed");
+    return { ok: false, status: 503, retryAfter };
+  }
+  let stamps: number[] = [];
+  if (raw) {
+    if (raw.length > 2000) {
+      deps.log("rate_limit_store_failed");
+      return { ok: false, status: 503, retryAfter };
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) {
+        deps.log("rate_limit_store_failed");
+        return { ok: false, status: 503, retryAfter };
+      }
+      stamps = parsed.filter((n) => typeof n === "number" && Number.isFinite(n) && now - n < SUBMIT_RATE_WINDOW_MS);
+    } catch {
+      deps.log("rate_limit_store_failed");
+      return { ok: false, status: 503, retryAfter };
+    }
+  }
+  if (stamps.length >= SUBMIT_RATE_LIMIT) {
+    const oldest = Math.min(...stamps);
+    const wait = Math.max(1, Math.ceil((SUBMIT_RATE_WINDOW_MS - (now - oldest)) / 1000));
+    return { ok: false, status: 429, retryAfter: wait };
+  }
+  stamps.push(now);
+  try {
+    await store.set(key, JSON.stringify(stamps));
+  } catch {
+    deps.log("rate_limit_store_failed");
+    return { ok: false, status: 503, retryAfter };
+  }
+  return { ok: true };
+}
+
 // ---------- /api/lrr/submit ----------
 
 // Share concurrent sends in one worker. Brevo's idempotency header covers
@@ -192,23 +343,22 @@ async function deliveryKey(apiKey: string, template: number, email: string, prev
 export async function handleSubmit(req: Request, deps: Deps): Promise<Response> {
   if (req.method !== "POST") return json(405, { ok: false, error: "method_not_allowed" }, { Allow: "POST" });
 
-  let data: Record<string, any>;
-  let isForm = false;
-  try {
-    ({ data, isForm } = await readBody(req));
-  } catch {
-    return json(400, { ok: false, error: "invalid_request", message: "We couldn't read that submission. Please try again." });
-  }
+  let data: Record<string, any> = {};
+  let isForm = !(req.headers.get("content-type") || "").includes("application/json");
 
-  const respond = (status: number, body: Record<string, any>) => {
+  const respond = (status: number, body: Record<string, any>, extraHeaders: Record<string, string> = {}) => {
     if (isForm) {
       // No-JavaScript fallback: send the visitor to a page rather than raw JSON.
       if (!body.ok || typeof body.copyUrl !== "string") {
         const message = body.error === "validation"
           ? "Please enter your first name and a valid email address."
+          : body.error === "forbidden_origin"
+          ? "This form can only be submitted from the Property Kickstart site."
+          : body.error === "rate_limited"
+          ? "Too many workbook requests from this network. Please wait a few minutes and try again."
           : "We couldn’t process your request just now. Please try again in a moment.";
         return new Response(`<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Check your workbook request | Property Kickstart</title><main><h1>Check your workbook request</h1><p>${message}</p><p><a href="/landlord-register-workbook/#get-workbook">Back to the workbook form</a></p></main></html>`, {
-          status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" },
+          status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", ...extraHeaders },
         });
       }
       const deliveryNote = body.emailStatus === "not_requested"
@@ -221,11 +371,38 @@ export async function handleSubmit(req: Request, deps: Deps): Promise<Response> 
           ? "We sent the email recently. You can also make your copy now."
           : "We’ve also sent you the link by email.";
       return new Response(`<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Your workbook is ready | Property Kickstart</title><main><h1>Your Landlord Register Readiness Workbook is ready</h1><p><a href="${COPY_URL}">Make my workbook copy</a></p><p>${deliveryNote}</p><p>Sign in to Google to create your own copy.</p></main></html>`, {
-        status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" },
+        status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", ...extraHeaders },
       });
     }
-    return json(status, body);
+    return json(status, body, extraHeaders);
   };
+
+  // Origin, then per-IP limit. Neither path calls Brevo.
+  if (!isAllowedSubmitOrigin(req.headers.get("origin"), deps)) {
+    deps.log("origin_rejected");
+    return respond(403, {
+      ok: false,
+      error: "forbidden_origin",
+      message: "This form can only be submitted from the Property Kickstart site.",
+    });
+  }
+  const rate = await consumeSubmitRateLimit(deps);
+  if (!rate.ok) {
+    if (rate.status === 429) deps.log("rate_limited");
+    return respond(rate.status, {
+      ok: false,
+      error: rate.status === 429 ? "rate_limited" : "rate_limit_unavailable",
+      message: rate.status === 429
+        ? "Too many workbook requests from this network. Please wait a few minutes and try again."
+        : "We couldn't process your request right now. Please try again shortly.",
+    }, rate.status === 429 ? { "Retry-After": String(rate.retryAfter) } : {});
+  }
+
+  try {
+    ({ data, isForm } = await readBody(req));
+  } catch {
+    return json(400, { ok: false, error: "invalid_request", message: "We couldn't read that submission. Please try again." });
+  }
 
   // Honeypot: real visitors never see or fill this field.
   if (clean(data.company_website, 200)) {
@@ -445,7 +622,8 @@ function timingSafeEqual(a: string, b: string) {
 export async function handleStats(req: Request, deps: Deps): Promise<Response> {
   const url = new URL(req.url);
   const expected = deps.env("LRR_STATS_TOKEN") || "";
-  const given = url.searchParams.get("token") || req.headers.get("x-stats-token") || "";
+  // Header only. A token in the query string is written to access logs and browser history.
+  const given = req.headers.get("x-stats-token") || "";
   if (!expected || !timingSafeEqual(given, expected)) return json(401, { ok: false, error: "unauthorised" });
 
   const from = url.searchParams.get("from") || "0000-00-00";
@@ -538,11 +716,58 @@ function previewChecks() {
 
 // ---------- entry point ----------
 
+// This worker's own window. Blob reads can lag, so a repeat submit on the same
+// worker is limited immediately. The blob is what other workers see.
+const localRateWindows = new Map<string, number[]>();
+
+function mergeRateWindow(remoteRaw: string | null, local: number[] | undefined): string | null {
+  if (!local || local.length === 0) return remoteRaw;
+  if (remoteRaw && remoteRaw.length > 2000) return remoteRaw;
+  let remote: number[] = [];
+  if (remoteRaw) {
+    try {
+      const parsed = JSON.parse(remoteRaw);
+      if (!Array.isArray(parsed)) return remoteRaw;
+      remote = parsed.filter((n) => typeof n === "number" && Number.isFinite(n));
+    } catch {
+      return remoteRaw;
+    }
+  }
+  const now = Date.now();
+  const merged = Array.from(new Set([...remote, ...local])).filter((n) => now - n < SUBMIT_RATE_WINDOW_MS);
+  merged.sort((a, b) => a - b);
+  return JSON.stringify(merged);
+}
+
+function blobRateStore(isProduction: boolean): RateStore {
+  // Same helpers as the metrics store. The key is a hash, not the raw IP.
+  const store = isProduction ? getStore(RATE_STORE_NAME) : getDeployStore(RATE_STORE_NAME);
+  return {
+    get: async (key) => mergeRateWindow((await store.get(key, { type: "text" })) ?? null, localRateWindows.get(key)),
+    set: async (key, value) => {
+      await store.set(key, value);
+      try {
+        const parsed = JSON.parse(value);
+        if (Array.isArray(parsed)) {
+          localRateWindows.set(key, parsed.filter((n) => typeof n === "number" && Number.isFinite(n)));
+        }
+      } catch {
+        // The blob write already succeeded. A bad local copy must not hide that.
+      }
+    },
+  };
+}
+
 export default async (req: Request, context: any) => {
   const isProduction = context?.deploy?.context === "production";
   const deps: Deps = {
     fetch: (...args) => fetch(...args),
     env: (key) => Netlify.env.get(isProduction ? key : `LRR_QA_${key}`),
+    clientIp: typeof context?.ip === "string" ? context.ip : "",
+    // Read-only Netlify values. Do not route these through the LRR_QA_ prefix.
+    siteName: context?.site?.name || Netlify.env.get("SITE_NAME") || undefined,
+    siteUrl: context?.site?.url || Netlify.env.get("URL") || undefined,
+    rateStore: () => blobRateStore(isProduction),
     allowRecipient: isProduction ? undefined : (email) => {
       const configured = Netlify.env.get("LRR_QA_RECIPIENT")?.trim().toLowerCase();
       return Boolean(configured && Netlify.env.get("LRR_QA_BREVO_API_KEY_LRR") &&
@@ -569,4 +794,12 @@ export default async (req: Request, context: any) => {
 
 export const config = {
   path: ["/api/lrr/submit", "/api/lrr/event", "/api/lrr/stats", "/api/lrr/preview-checks"],
+  // Edge burst cap, per client IP and domain, for every route on this function.
+  // Netlify answers over the limit with 429 and does not run the handler.
+  // Submit has a separate 10-minute limit in the handler, before any Brevo call.
+  rateLimit: {
+    windowLimit: 15,
+    windowSize: 60,
+    aggregateBy: ["ip", "domain"],
+  },
 };

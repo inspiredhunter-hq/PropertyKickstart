@@ -1,0 +1,4 @@
+# The copy of this file on main contains a NUL byte, so Git treats the diff as
+# binary and GitHub shows +0 −0. Force a text diff. This branch has no control
+# characters in the file.
+netlify/functions/lrr-workbook.mts text diff eol=lf linguist-language=TypeScript
