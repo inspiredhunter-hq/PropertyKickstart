@@ -49,6 +49,7 @@
     <a class="btn" id="copy-btn" href="#" target="_blank" rel="noopener">Make my workbook copy</a>
     <p class="email" id="email-sent" hidden>We&rsquo;ve also emailed you the link, so you can come back to it later.</p>
     <p class="email" id="email-recent" hidden>We sent you the link a few minutes ago, so check your inbox for that email.</p>
+    <p class="email" id="email-unconfirmed" hidden>We couldn&rsquo;t confirm email delivery. Check your inbox or make your copy now.</p>
     <p class="email" id="email-failed" hidden>We couldn&rsquo;t send the email just now, so please make your copy using the button above.</p>
     <p class="note"><strong>Preparation only.</strong> Use the workbook to prepare. Check <a href="https://www.gov.uk/guidance/register-your-rental-property-service-guidance-for-landlords">current GOV.UK guidance</a> before you register.</p>
     <div class="tips">
@@ -101,7 +102,7 @@
     var btn = document.getElementById("copy-btn");
     btn.href = delivery.copyUrl;
     btn.addEventListener("click", function () { sendEvent("copy_click"); });
-    var status = delivery.emailStatus === "recently_sent" ? "email-recent" : delivery.emailStatus === "failed" ? "email-failed" : "email-sent";
+    var status = delivery.emailStatus === "unconfirmed" ? "email-unconfirmed" : delivery.emailStatus === "recently_sent" ? "email-recent" : delivery.emailStatus === "failed" ? "email-failed" : "email-sent";
     document.getElementById(status).hidden = false;
     document.getElementById("ready-title").focus();
     if (!read("lrr_ready_sent")) { try { sessionStorage.setItem("lrr_ready_sent", "1"); } catch (e) {} sendEvent("ready_view"); }

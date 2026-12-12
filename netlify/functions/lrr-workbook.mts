@@ -211,7 +211,9 @@ export async function handleSubmit(req: Request, deps: Deps): Promise<Response> 
           status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" },
         });
       }
-      const deliveryNote = body.emailStatus === "failed"
+      const deliveryNote = body.emailStatus === "unconfirmed"
+        ? "We couldn’t confirm email delivery. Check your inbox or make your copy now."
+        : body.emailStatus === "failed"
         ? "We couldn’t email the link. You can still make your copy now."
         : body.emailStatus === "recently_sent"
           ? "We sent the email recently. You can also make your copy now."
@@ -332,7 +334,7 @@ export async function handleSubmit(req: Request, deps: Deps): Promise<Response> 
   if (upsert.status === 201) isNewContact = true;
 
   // 3. Delivery email (transactional), throttled for rapid repeat submissions.
-  let emailStatus: "sent" | "recently_sent" | "failed" = "sent";
+  let emailStatus: "sent" | "recently_sent" | "failed" | "unconfirmed" = "sent";
   if (lastDeliveredAt && now.getTime() - lastDeliveredAt < RESEND_WINDOW_MS) {
     emailStatus = "recently_sent";
   } else {
@@ -353,9 +355,15 @@ export async function handleSubmit(req: Request, deps: Deps): Promise<Response> 
     const send = await request.finally(() => {
       if (!inflight) pending.delete(idempotencyKey);
     });
-    if (send.status === 400 && send.body?.code === "duplicate_parameter" &&
-        /idempoten/i.test(String(send.body?.message))) {
-      emailStatus = "recently_sent";
+    // A duplicate or an ambiguous send is not proof of delivery. Do not
+    // overwrite a successful status recorded by a concurrent request.
+    const duplicate = send.status >= 400 && send.status < 500 && (
+      send.body?.code === "duplicate_request" ||
+      (send.body?.code === "duplicate_parameter" && /idempoten/i.test(String(send.body?.message)))
+    );
+    if (duplicate || send.status === 0 || send.status === 408 || send.status >= 500) {
+      emailStatus = "unconfirmed";
+      deps.log(duplicate ? "delivery_duplicate" : "delivery_unconfirmed", send.status);
     } else if (send.status === 201 || send.status === 202 || send.status === 200) {
       emailStatus = "sent";
     } else {
@@ -364,7 +372,7 @@ export async function handleSubmit(req: Request, deps: Deps): Promise<Response> 
       const field = ["idempoten", "sender", "template", "recipient", "permission", "validat", "account", "tag", "ip address"].find(k => reason.includes(k));
       deps.log("delivery_send_failed", send.status, field || "other");
     }
-    if (!inflight && emailStatus !== "recently_sent") {
+    if (!inflight && emailStatus !== "unconfirmed") {
       const statusUpdate = await brevo(deps, apiKey, `/contacts/${encodeURIComponent(email)}`, {
         method: "PUT",
         body: {
