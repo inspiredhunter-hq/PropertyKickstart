@@ -227,6 +227,7 @@ export async function handleSubmit(req: Request, deps: Deps): Promise<Response> 
   const email = clean(data.email, 254).toLowerCase();
   const landlordKey = clean(data.landlordStatus, 20).toLowerCase();
   const portfolio = clean(data.portfolioSize, 10);
+  const workbookTracking = data.workbookTracking === true || data.workbookTracking === "yes";
   const optIn = data.marketingOptIn === true || ["yes", "true", "on", "1"].includes(String(data.marketingOptIn || "").toLowerCase());
 
   const errors: Record<string, string> = {};
@@ -332,7 +333,7 @@ export async function handleSubmit(req: Request, deps: Deps): Promise<Response> 
       body: {
         templateId,
         // Marketing opt-in never authorises email open or link tracking.
-        to: [{ email, name: firstName, contactPixelTrackingConsent: false }],
+        to: [{ email, name: firstName, contactPixelTrackingConsent: workbookTracking }],
         params: { FIRSTNAME: firstName },
         headers: { idempotencyKey },
         tags: deps.allowRecipient ? ["ACT-800-QA-LRR"] : ["ACT-800-LRR-Workbook", "lrr-delivery"],
@@ -486,7 +487,7 @@ export async function handleStats(req: Request, deps: Deps): Promise<Response> {
     by_day: Object.entries(tally(rows.filter((r) => r.type === "visit" || r.type === "submit"), (r) => `${r.date}|${r.type}`))
       .map(([k, n]) => ({ date: k.split("|")[0], type: k.split("|")[1], count: n }))
       .sort((a, b) => (a.date < b.date ? -1 : 1)),
-    notes: deps.allowRecipient ? "QA only. Separate deploy store and ACT-800-QA-LRR tag." : "Workbook delivery requests no open or click tracking. Contact-level data lives in Brevo list #33.",
+    notes: deps.allowRecipient ? "QA only. Separate deploy store and ACT-800-QA-LRR tag." : "Email open and click reporting is requested only for recipients who opted in for that message. Contact-level data lives in Brevo list #33.",
   };
   return json(200, report);
 }
