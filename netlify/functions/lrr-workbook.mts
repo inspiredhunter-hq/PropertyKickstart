@@ -202,8 +202,12 @@ export async function handleSubmit(req: Request, deps: Deps): Promise<Response> 
     if (isForm) {
       // No-JavaScript fallback: send the visitor to a page rather than raw JSON.
       if (!body.ok || typeof body.copyUrl !== "string") {
-        const target = `/landlord-register-workbook/?error=${encodeURIComponent(body.error || "unknown")}`;
-        return new Response(null, { status: 303, headers: { Location: target, "Cache-Control": "no-store" } });
+        const message = body.error === "validation"
+          ? "Please enter your first name and a valid email address."
+          : "We couldn’t process your request just now. Please try again in a moment.";
+        return new Response(`<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Check your workbook request | Property Kickstart</title><main><h1>Check your workbook request</h1><p>${message}</p><p><a href="/landlord-register-workbook/#get-workbook">Back to the workbook form</a></p></main></html>`, {
+          status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" },
+        });
       }
       const deliveryNote = body.emailStatus === "failed"
         ? "We couldn’t email the link. You can still make your copy now."
