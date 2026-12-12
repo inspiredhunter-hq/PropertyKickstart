@@ -165,7 +165,12 @@
             <label for="marketingOptIn">Yes, I&rsquo;d also like Property Kickstart to email me useful property updates, resources and relevant opportunities. I can unsubscribe at any time. <span class="opt">(optional)</span></label>
           </div>
 
-          <p class="privacy">We&rsquo;ll use your details to send you the workbook link. Ticking the box above is optional and doesn&rsquo;t affect getting the workbook. See our <a href="https://privacy.propertykickstart.co.uk/" target="_blank" rel="noopener">Privacy Notice</a> for how we handle your information.</p>
+          <div class="check">
+            <input type="checkbox" id="workbookTracking" name="workbookTracking" value="yes">
+            <label for="workbookTracking">I agree that Property Kickstart can use Brevo to record when I open this workbook email and which links I click, so they can measure how readers use it. <span class="opt">(optional)</span></label>
+          </div>
+
+          <p class="privacy">We&rsquo;ll use your details to send you the workbook link. You can get the workbook without ticking either box. See our <a href="https://privacy.propertykickstart.co.uk/" target="_blank" rel="noopener">Privacy Notice</a> for how we handle your information.</p>
 
           <div class="hp" aria-hidden="true">
             <label for="company_website">Leave this field empty</label>
@@ -258,6 +263,7 @@
       firstName: firstName, email: email,
       landlordStatus: form.landlordStatus.value, portfolioSize: form.portfolioSize.value,
       marketingOptIn: form.marketingOptIn.checked,
+      workbookTracking: form.workbookTracking.checked,
       company_website: form.company_website.value,
       utm_source: attr.utm_source, utm_medium: attr.utm_medium, utm_campaign: attr.utm_campaign, utm_content: attr.utm_content,
       content_id: attr.content_id, landing_url: attr.landing_url, referrer: attr.referrer
