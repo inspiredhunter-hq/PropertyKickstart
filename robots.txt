@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /api/
+
+Sitemap: https://hub.propertykickstart.co.uk/sitemap.xml
