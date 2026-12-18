@@ -41,6 +41,8 @@ tbody th{font-weight:600}
 footer{border-block-start:1px solid var(--border);border-block-end:0;font-size:.92rem}
 @media(min-width:42rem){main{padding-top:3rem}th,td{padding:.8rem 1rem}}
 .ctas{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:1rem}.cta{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.65rem 1rem;border:1px solid var(--navy);border-radius:9px;text-decoration:none;font-weight:700;background:#fff}.cta-primary{background:var(--navy);color:#fff}@media(hover:hover){.cta:hover{background:var(--orange);border-color:var(--orange);color:#fff;text-decoration:underline}}.cta:focus-visible{background:var(--orange);border-color:var(--orange);color:#fff}.cta:active{background:#7d2900;border-color:#7d2900;color:#fff}@media(max-width:30rem){.ctas{display:grid}.cta{width:100%}table{font-size:.875rem}th,td{padding:.65rem .35rem;overflow-wrap:normal}thead th:first-child{width:42%}.full-heading{display:none}.compact-heading{display:inline}}
+.listen-strip{margin:0 0 1.5rem}.listen-button{font:inherit;font-weight:700;cursor:pointer}.listen-button[hidden]{display:none}.listen-status{font-size:.875rem;color:var(--muted);margin:.3rem 0 0}.listen-status:empty{margin:0}
+@media print{.listen-strip{display:none}}
 @media print{header,footer{display:none}body,table,.card,.guide{background:white}.card{break-inside:avoid}main{width:auto;padding:0}}
 </style>
 </head>
@@ -51,6 +53,7 @@ footer{border-block-start:1px solid var(--border);border-block-end:0;font-size:.
 <p class="eyebrow">UK property investor crib sheet</p>
 <h1>Buy-to-let vs serviced accommodation</h1>
 <p class="lede">A buy-to-let usually brings in monthly rent from a household. Serviced accommodation earns from guest stays. Compare what you’d keep after costs, including a quieter month, and how much work you want to take on.</p>
+<div class="listen-strip"><button class="cta listen-button" type="button" id="listen-page" hidden>Listen to this page</button><p class="listen-status" id="listen-status" role="status" aria-live="polite"></p></div>
 <section aria-labelledby="comparison">
 <h2 id="comparison">At a glance</h2>
 <table>
@@ -77,5 +80,66 @@ footer{border-block-start:1px solid var(--border);border-block-end:0;font-size:.
 <section aria-labelledby="next-step"><h2 id="next-step">Take the next step</h2><p>Talk it through with Hanna, browse current properties, or get deal updates without the group chat.</p><div class="ctas"><a class="cta cta-primary" href="https://calendar.app.google/EmHxCajXbToRtdjR6">Book a 20-minute call with Hanna</a><a class="cta" href="https://listing.propertykickstart.co.uk/">Browse properties</a><a class="cta" href="https://propertykickstart.s.gy/KR7T62">Join WhatsApp Deal community</a></div></section>
 </main>
 <footer><div class="bar"><a href="/insights/">Read more Property Kickstart investor guides</a></div></footer>
+<script>
+(() => {
+  const button = document.getElementById('listen-page');
+  const status = document.getElementById('listen-status');
+  if (!('speechSynthesis' in window) || !window.SpeechSynthesisUtterance) return;
+  const synth = window.speechSynthesis;
+  let run = 0;
+  let playing = false;
+  let utterance;
+  const reset = (message) => {
+    playing = false;
+    utterance = null;
+    button.textContent = 'Listen to this page';
+    status.textContent = message;
+  };
+  const stop = () => {
+    run++;
+    synth.cancel();
+    reset('Reading stopped.');
+  };
+  const text = element => element.textContent.replace(/\s+/g, ' ').trim();
+  const collect = () => {
+    const lines = [text(document.querySelector('main h1')) + '.'];
+    const headings = [...document.querySelectorAll('main thead th')].slice(1).map(el => el.getAttribute('aria-label') || text(el));
+    document.querySelectorAll('main .lede, main section h2, main caption, main tbody tr, main article h3, main article p, main .guide p, main .context, main .ctas a').forEach(el => {
+      if (el.tagName === 'TR') {
+        const [question, ...answers] = [...el.children].map(text);
+        lines.push(question + ' ' + answers.map((answer,i) => headings[i] + ': ' + answer + '.').join(' '));
+      } else {
+        const line = text(el);
+        if (line) lines.push(/[.!?]$/.test(line) ? line : line + '.');
+      }
+    });
+    return lines;
+  };
+  button.hidden = false;
+  button.addEventListener('click', () => {
+    if (playing) { stop(); return; }
+    const lines = collect();
+    const current = ++run;
+    let index = 0;
+    playing = true;
+    button.textContent = 'Stop listening';
+    status.textContent = 'Reading the page aloud.';
+    const speakNext = () => {
+      if (run !== current) return;
+      if (index === lines.length) { reset('Finished reading.'); return; }
+      utterance = new window.SpeechSynthesisUtterance(lines[index++]);
+      utterance.lang = 'en-GB';
+      utterance.rate = 0.95;
+      utterance.onend = speakNext;
+      utterance.onerror = () => {
+        if (run === current) reset('Audio could not play. You can try again or use your device’s read-aloud feature.');
+      };
+      synth.speak(utterance);
+    };
+    try { speakNext(); } catch { reset('Audio could not play.'); }
+  });
+  window.addEventListener('pagehide', () => { if (playing) stop(); });
+})();
+</script>
 </body>
 </html>
