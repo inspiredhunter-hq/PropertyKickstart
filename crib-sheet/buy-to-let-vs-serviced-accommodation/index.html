@@ -34,13 +34,13 @@ th,td{padding:.7rem .6rem;text-align:left;vertical-align:top;border-bottom:1px s
 thead th{color:var(--navy);background:#eee9e1;line-height:1.3}
 thead th:first-child{width:48%}
 tbody th{font-weight:600}
-.answer{font-weight:700}.yes{color:#14613c}.no{color:#4a5568}.depends{color:#804006}
+.answer{font-weight:700;white-space:nowrap;overflow-wrap:normal}.compact-heading{display:none}.yes{color:#14613c}.no{color:#4a5568}.depends{color:#804006}
 .cards{display:grid;gap:.85rem}.card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:1rem}
 .card p{margin:0}.guide{border-left:4px solid var(--orange);background:var(--tint);padding:1rem}
 .guide p{margin:0}.context{font-size:.88rem;color:var(--muted);margin:.7rem 0 0}
 footer{border-block-start:1px solid var(--border);border-block-end:0;font-size:.92rem}
 @media(min-width:42rem){main{padding-top:3rem}th,td{padding:.8rem 1rem}}
-.ctas{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:1rem}.cta{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.65rem 1rem;border:1px solid var(--navy);border-radius:9px;text-decoration:none;font-weight:700;background:#fff}.cta-primary{background:var(--navy);color:#fff}@media(hover:hover){.cta:hover{background:var(--orange);border-color:var(--orange);color:#fff;text-decoration:underline}}.cta:focus-visible{background:var(--orange);border-color:var(--orange);color:#fff}.cta:active{background:#7d2900;border-color:#7d2900;color:#fff}@media(max-width:30rem){.ctas{display:grid}.cta{width:100%}}
+.ctas{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:1rem}.cta{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.65rem 1rem;border:1px solid var(--navy);border-radius:9px;text-decoration:none;font-weight:700;background:#fff}.cta-primary{background:var(--navy);color:#fff}@media(hover:hover){.cta:hover{background:var(--orange);border-color:var(--orange);color:#fff;text-decoration:underline}}.cta:focus-visible{background:var(--orange);border-color:var(--orange);color:#fff}.cta:active{background:#7d2900;border-color:#7d2900;color:#fff}@media(max-width:30rem){.ctas{display:grid}.cta{width:100%}table{font-size:.875rem}th,td{padding:.65rem .35rem;overflow-wrap:normal}thead th:first-child{width:42%}.full-heading{display:none}.compact-heading{display:inline}}
 @media print{header,footer{display:none}body,table,.card,.guide{background:white}.card{break-inside:avoid}main{width:auto;padding:0}}
 </style>
 </head>
@@ -55,7 +55,7 @@ footer{border-block-start:1px solid var(--border);border-block-end:0;font-size:.
 <h2 id="comparison">At a glance</h2>
 <table>
 <caption>“Depends” means check the individual property and arrangement.</caption>
-<thead><tr><th scope="col">Quick check</th><th scope="col">Buy-to-let</th><th scope="col">Serviced accommodation</th></tr></thead>
+<thead><tr><th scope="col">Quick check</th><th scope="col">Buy-to-let</th><th scope="col" aria-label="Serviced accommodation"><span class="full-heading">Serviced accommodation</span><span class="compact-heading">Short stays</span></th></tr></thead>
 <tbody>
 <tr><th scope="row">Is income usually based on monthly rent?</th><td class="answer yes">Yes</td><td class="answer no">No</td></tr>
 <tr><th scope="row">Does income depend on how many nights you book?</th><td class="answer no">No</td><td class="answer yes">Yes</td></tr>
