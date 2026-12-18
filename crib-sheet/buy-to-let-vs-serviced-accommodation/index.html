@@ -43,6 +43,7 @@ footer{border-block-start:1px solid var(--border);border-block-end:0;font-size:.
 .ctas{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:1rem}.cta{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.65rem 1rem;border:1px solid var(--navy);border-radius:9px;text-decoration:none;font-weight:700;background:#fff}.cta-primary{background:var(--navy);color:#fff}@media(hover:hover){.cta:hover{background:var(--orange);border-color:var(--orange);color:#fff;text-decoration:underline}}.cta:focus-visible{background:var(--orange);border-color:var(--orange);color:#fff}.cta:active{background:#7d2900;border-color:#7d2900;color:#fff}@media(max-width:30rem){.ctas{display:grid}.cta{width:100%}table{font-size:.875rem}th,td{padding:.65rem .35rem;overflow-wrap:normal}thead th:first-child{width:42%}.full-heading{display:none}.compact-heading{display:inline}}
 .listen-strip{margin:0 0 1.5rem}.listen-button{font:inherit;font-weight:700;cursor:pointer}.listen-button[hidden]{display:none}.listen-status{font-size:.875rem;color:var(--muted);margin:.3rem 0 0}.listen-status:empty{margin:0}
 @media print{.listen-strip{display:none}}
+.share-strip{margin-top:1rem}.share-button{font:inherit;font-weight:700;cursor:pointer}.share-button[hidden]{display:none}.share-fallback label{display:block;margin-top:.5rem}.share-fallback input{width:100%;max-width:38rem;padding:.55rem;font:inherit;color:var(--ink);background:white;border:1px solid var(--muted);border-radius:6px}@media(max-width:30rem){.share-button{width:100%}}@media print{.share-strip{display:none}}
 @media print{header,footer{display:none}body,table,.card,.guide{background:white}.card{break-inside:avoid}main{width:auto;padding:0}}
 </style>
 </head>
@@ -78,6 +79,11 @@ footer{border-block-start:1px solid var(--border);border-block-end:0;font-size:.
 <section class="guide" aria-labelledby="start"><h2 id="start">Where I’d start</h2><p>If you want monthly rent and fewer changeovers, start by looking at buy-to-let. If short stays appeal, compare what you’d keep in a quiet month after paying for management.</p></section>
 <p class="context">A starting point for comparing strategies, not a forecast for any individual property.</p>
 <section aria-labelledby="next-step"><h2 id="next-step">Take the next step</h2><p>Talk it through with Hanna, browse current properties, or get deal updates without the group chat.</p><div class="ctas"><a class="cta cta-primary" href="https://calendar.app.google/EmHxCajXbToRtdjR6">Book a 20-minute call with Hanna</a><a class="cta" href="https://listing.propertykickstart.co.uk/">Browse properties</a><a class="cta" href="https://propertykickstart.s.gy/KR7T62">Join WhatsApp Deal community</a></div></section>
+<div class="share-strip">
+<button class="cta share-button" type="button" id="share-page" hidden>Share this page</button>
+<p id="share-status" class="listen-status" role="status" aria-live="polite"></p>
+<div id="share-fallback" class="share-fallback" hidden><label for="share-url">Copy this page link</label><input type="url" id="share-url" readonly></div>
+</div>
 </main>
 <footer><div class="bar"><a href="/insights/">Read more Property Kickstart investor guides</a></div></footer>
 <script>
@@ -139,6 +145,44 @@ footer{border-block-start:1px solid var(--border);border-block-end:0;font-size:.
     try { speakNext(); } catch { reset('Audio could not play.'); }
   });
   window.addEventListener('pagehide', () => { if (playing) stop(); });
+})();
+</script>
+<script>
+(() => {
+  const button = document.getElementById('share-page');
+  const status = document.getElementById('share-status');
+  const fallback = document.getElementById('share-fallback');
+  const field = document.getElementById('share-url');
+  const current = new URL(window.location.href);
+  const canonical = document.querySelector('link[rel="canonical"]');
+  const expected = canonical ? new URL(canonical.href) : current;
+  // Keep shared preview URLs on the preview, and never carry tracking parameters.
+  const url = current.origin === expected.origin ? expected.origin + expected.pathname : current.origin + current.pathname;
+  button.hidden = false;
+  button.addEventListener('click', async () => {
+    status.textContent = '';
+    fallback.hidden = true;
+    const data = { title: document.querySelector('main h1').textContent.trim(), url };
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share(data);
+        return;
+      } catch (error) {
+        if (error.name === 'AbortError') return;
+      }
+    }
+    try {
+      if (typeof navigator.clipboard?.writeText !== 'function') throw new Error('No clipboard');
+      await navigator.clipboard.writeText(url);
+      status.textContent = 'Link copied. Paste it into a message to share.';
+    } catch {
+      field.value = url;
+      fallback.hidden = false;
+      status.textContent = 'Select and copy the link to share.';
+      field.focus();
+      field.select();
+    }
+  });
 })();
 </script>
 </body>
