@@ -1,7 +1,11 @@
 # Everything under docs/ stays in the repo but is not published (Paul's review, 12/12/2026).
 [build]
-  command = 'rm -rf .site && mkdir .site && for f in * .[!.]*; do case "$f" in docs|.site|.git|node_modules) ;; *) [ -e "$f" ] && cp -a "$f" .site/ ;; esac; done'
+  command = 'rm -rf .site && mkdir .site && for f in * .[!.]*; do case "$f" in docs|.site|.git|node_modules) ;; *) [ -e "$f" ] && cp -a "$f" .site/ ;; esac; done && sh docs/crib-sheet-production-indexing.sh'
   publish = ".site"
+
+# ACT-1129: docs/crib-sheet-production-indexing.sh removes <meta name="robots" content="noindex"> from the
+# crib-sheet collection and 11 comparison pages only when CONTEXT=production. Previews keep noindex.
+# docs/ is not published.
 
 [[redirects]]
 from = "/start"
